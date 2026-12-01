@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config SIMPLEFOC_APP_MOTOR_ENABLE
+	bool "Enable motor calibration and control loop at boot"
+	default n
+	depends on SIMPLEFOC
+	depends on SIMPLEFOC_APP_SENSOR_ENABLE
+	help
+	  Run SimpleFOC motor initialization, sensor alignment and the control
+	  loop at boot. Leave disabled until the power stage, sensor and motor
+	  wiring have been checked.
+
+config SIMPLEFOC_APP_SENSOR_ENABLE
+	bool "Enable AS5600 sensor support"
+	default y
+	depends on SIMPLEFOC
+	help
+	  Build and use the AS5600 sensor path. Disable this for a sensorless
+	  bring-up build while the encoder is not connected.
+
+config SIMPLEFOC_APP_PROBE_SENSOR
+	bool "Read the AS5600 once during startup"
+	default y
+	depends on SIMPLEFOC
+	depends on SIMPLEFOC_APP_SENSOR_ENABLE
+	help
+	  Fetch one angle sample from the AS5600 during startup and print it.
+	  This is useful for checking the I2C connection before enabling the
+	  motor.
+
+config SIMPLEFOC_APP_BRINGUP_TEST
+	bool "Run the PWM/GPIO/time bring-up self-test at startup"
+	default n
+	depends on SIMPLEFOC
+	help
+	  Exercise the three PWM channels, the driver enable GPIO and the
+	  SimpleFOC microsecond time base. PWM outputs remain at zero duty while
+	  the enable pin is briefly toggled. Do not connect motor power during
+	  this test.
+
+source "Kconfig.zephyr"

@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	simplefoc: simplefoc {
+		compatible = "zephyr,simplefoc";
+		pwms = <&pwm0 2 PWM_USEC(40) PWM_POLARITY_NORMAL>,
+		       <&pwm0 3 PWM_USEC(40) PWM_POLARITY_NORMAL>,
+		       <&pwm0 4 PWM_USEC(40) PWM_POLARITY_NORMAL>;
+		enable-gpios = <&gpioa 25 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&pa25_gpio_a_25>;
+		pinctrl-names = "default";
+	};
+};
+
+&pwm0 {
+	status = "okay";
+	pinctrl-0 = <&pa26_pwm0_p_2 &pa27_pwm0_p_3 &pa28_pwm0_p_4>;
+	pinctrl-names = "default";
+};
+
+/* PA26-PA28 are shared with SPI1 on the EVK. */
+&spi1 {
+	status = "disabled";
+};
+
+&gpioa {
+	status = "okay";
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <400000>;
+	pinctrl-0 = <&pb02_i2c0_scl &pb03_i2c0_sda>;
+	pinctrl-names = "default";
+
+	as5600: as5600@36 {
+		compatible = "ams,as5600";
+		reg = <0x36>;
+		status = "okay";
+	};
+};
