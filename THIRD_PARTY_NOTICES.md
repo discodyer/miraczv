@@ -2,9 +2,10 @@
 
 # Third-Party Notices
 
-MiracZV does not vendor the Zephyr RTOS, HPM SDK, or `hpm-zephyr` module in this
-repository. They are fetched as west projects or supplied by the development
-workspace and remain subject to their upstream licenses and notices.
+MiracZV does not vendor the Zephyr RTOS, HPM SDK, `hpm-zephyr`, or SimpleFOC in
+this repository. They are fetched as west projects or supplied by the
+development workspace and remain subject to their upstream licenses and
+notices.
 
 | Component | Version / repository | License | Distribution |
 |---|---|---|---|
@@ -12,6 +13,7 @@ workspace and remain subject to their upstream licenses and notices.
 | HPM SDK | v1.13.0, `hpmicro/hpm_sdk` | BSD-3-Clause | External west project |
 | hpm-zephyr | `discodyer/hpm-zephyr` | Apache-2.0 | External west project |
 | Zephyr SDK / toolchain | Zephyr SDK 1.0.1 | Toolchain and component licenses | Build environment |
+| SimpleFOC | 2.4.0, `simplefoc/Arduino-FOC` | MIT | External west project, `modules/lib/simplefoc` |
 
 The HPM SDK is not part of MiracZV and is not relicensed by this project. Its
 BSD-3-Clause text and copyright notices are retained in the upstream checkout.

@@ -79,6 +79,12 @@ west build -p always -b hpm5300evk/hpm5361 -d build/miraczv \
   -DDTC_OVERLAY_FILE=boards/hpm5300evk_miraczv.overlay
 ```
 
+The standalone SimpleFOC bring-up skeleton lives in `apps/simplefoc`:
+
+```sh
+west build -b hpm5300evk/hpm5361 -d build/simplefoc miraczv/apps/simplefoc
+```
+
 The application does not modify Zephyr, `hpm_sdk` or `hpm-zephyr`.
 
 ## USB Host input
