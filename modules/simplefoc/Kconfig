@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig SIMPLEFOC
+	bool "SimpleFOC motor control library"
+	depends on CPP
+	depends on PWM
+	depends on GPIO
+	help
+	  Build the SimpleFOC C++ motor control library from the pinned west
+	  project.
+
+if SIMPLEFOC
+
+config SIMPLEFOC_PWM_FREQUENCY
+	int "SimpleFOC PWM frequency"
+	default 25000
+	range 1000 100000
+	help
+	  PWM frequency in hertz used by the Zephyr SimpleFOC 3PWM driver.
+
+config SIMPLEFOC_MOTOR_POLE_PAIRS
+	int "Motor pole pairs"
+	default 7
+	range 1 64
+	help
+	  Number of pole pairs of the BLDC motor.
+
+config SIMPLEFOC_MOTOR_SUPPLY_MV
+	int "Motor supply voltage"
+	default 12000
+	range 1000 50000
+	help
+	  Motor supply voltage in millivolts.
+
+endif

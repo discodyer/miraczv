@@ -29,5 +29,10 @@ manifest:
       revision: 10ea4c3f7fa7d6f69be9a9d86c77a51330eb7ef8
       path: modules/hpm-zephyr
 
+    - name: simplefoc
+      url: https://github.com/simplefoc/Arduino-FOC
+      revision: b3d8f3931342ae68a980d0140e24b9048eba098b
+      path: modules/lib/simplefoc
+
   self:
     path: miraczv
