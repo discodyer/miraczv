@@ -6,6 +6,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/drivers/pwm.h>
 #include <zephyr/drivers/sensor.h>
@@ -29,34 +30,34 @@ static const struct gpio_dt_spec enable_gpio = GPIO_DT_SPEC_GET_OR(MOTOR_NODE, e
 PINCTRL_DT_DEFINE(MOTOR_NODE);
 
 #if IS_ENABLED(CONFIG_SIMPLEFOC_APP_SENSOR_ENABLE)
-static const struct device *as5600 = DEVICE_DT_GET(DT_NODELABEL(as5600));
+static const struct i2c_dt_spec as5600_i2c = I2C_DT_SPEC_GET(DT_NODELABEL(as5600));
 #endif
 
 static ZephyrBLDCDriver3PWM driver(&phase_a, &phase_b, &phase_c, &enable_gpio);
 #if IS_ENABLED(CONFIG_SIMPLEFOC_APP_SENSOR_ENABLE)
-static ZephyrAs5600Sensor sensor(as5600);
+static ZephyrAs5600Sensor sensor(as5600_i2c);
 #endif
 static BLDCMotor motor(CONFIG_SIMPLEFOC_MOTOR_POLE_PAIRS);
 
 #if IS_ENABLED(CONFIG_SIMPLEFOC_APP_SENSOR_ENABLE)
 static void probe_sensor()
 {
-	struct sensor_value value;
+	float angle;
+	float degrees;
+	int32_t whole;
+	int32_t millionths;
 	int ret;
 
-	ret = sensor_sample_fetch_chan(as5600, SENSOR_CHAN_ROTATION);
+	ret = sensor.readAngle(angle);
 	if (ret < 0) {
 		LOG_ERR("AS5600 sample failed: %d", ret);
 		return;
 	}
 
-	ret = sensor_channel_get(as5600, SENSOR_CHAN_ROTATION, &value);
-	if (ret < 0) {
-		LOG_ERR("AS5600 channel read failed: %d", ret);
-		return;
-	}
-
-	LOG_INF("AS5600 angle: %d.%06d degrees", value.val1, abs(value.val2));
+	degrees = angle * 180.0f / 3.14159265358979323846f;
+	whole = (int32_t)degrees;
+	millionths = (int32_t)((degrees - whole) * 1000000.0f);
+	LOG_INF("AS5600 angle: %d.%06d degrees", whole, abs(millionths));
 }
 #endif
 
@@ -153,8 +154,8 @@ int main(void)
 	LOG_INF("MiracZV SimpleFOC skeleton");
 
 #if IS_ENABLED(CONFIG_SIMPLEFOC_APP_SENSOR_ENABLE)
-	if (!device_is_ready(as5600)) {
-		LOG_ERR("AS5600 device is not ready");
+	if (!i2c_is_ready_dt(&as5600_i2c)) {
+		LOG_ERR("AS5600 I2C bus is not ready");
 		return -ENODEV;
 	}
 #else

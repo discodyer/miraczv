@@ -23,8 +23,8 @@ Run `west update simplefoc` after cloning or after changing the revision in
 - `arduino_compat.cpp`: Zephyr time and delay wrappers.
 - `zephyr_bldc_driver3pwm.*`: SimpleFOC `BLDCDriver` implementation using the
   Zephyr PWM and GPIO APIs.
-- `zephyr_as5600_sensor.*`: SimpleFOC `Sensor` wrapper around the Zephyr
-  `ams,as5600` driver.
+- `zephyr_as5600_sensor.*`: SimpleFOC `Sensor` wrapper that reads the AS5600
+  raw angle over I2C and requires only the magnet-detected status bit.
 
 The build compiles only the upstream sources required by the application. It
 does not compile SimpleFOC command-line, debug, Arduino Wire, or

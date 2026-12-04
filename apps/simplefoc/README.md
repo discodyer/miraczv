@@ -94,9 +94,10 @@ accordingly.
 
 The skeleton builds and boots on the HPM5300EVK. PWM0 initializes with PA30,
 PA28 and PA26 as the three phase outputs, with the driver enable held low. The
-AS5600 is instantiated on I2C0 at address `0x36`; if the sensor is not wired or
-powered, startup reports `AS5600 sample failed: -5` and then leaves the motor
-output disabled.
+AS5600 is accessed directly over I2C0 at address `0x36`; only the `MD` status
+bit is required, so a marginal magnet that reports `ML` can still be used for
+bring-up. If the sensor is not wired or powered, startup reports an I2C error
+and then leaves the motor output disabled.
 
 The `bringup` profile does not require the AS5600 and checks:
 

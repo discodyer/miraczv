@@ -6,38 +6,55 @@
 
 #include "zephyr_as5600_sensor.h"
 
-#include <zephyr/drivers/sensor.h>
+#include <zephyr/sys/util.h>
 
 #include "common/foc_utils.h"
 
+#define AS5600_STATUS_REG 0x0B
+#define AS5600_STATUS_MD_BIT 5
+#define AS5600_RAW_ANGLE_MAX 4096.0f
+
 int ZephyrAs5600Sensor::begin()
 {
-	if (!device_is_ready(dev_)) {
-		return -ENODEV;
-	}
+	float angle;
+	int ret;
 
-	if (getSensorAngle() < 0.0f) {
-		return -EIO;
+	ret = readAngle(angle);
+	if (ret < 0) {
+		return ret;
 	}
 
 	Sensor::init();
 	return 0;
 }
 
-float ZephyrAs5600Sensor::getSensorAngle()
+int ZephyrAs5600Sensor::readAngle(float &angle)
 {
-	struct sensor_value value;
+	uint8_t buffer[3];
+	uint16_t raw;
 	int ret;
 
-	ret = sensor_sample_fetch_chan(dev_, SENSOR_CHAN_ROTATION);
+	ret = i2c_burst_read_dt(&i2c_, AS5600_STATUS_REG, buffer, sizeof(buffer));
 	if (ret < 0) {
+		return ret;
+	}
+
+	if ((buffer[0] & BIT(AS5600_STATUS_MD_BIT)) == 0U) {
+		return -ENODATA;
+	}
+
+	raw = (((uint16_t)buffer[1] << 8) | buffer[2]) & 0x0FFF;
+	angle = (float)raw * (2.0f * _PI / AS5600_RAW_ANGLE_MAX);
+	return 0;
+}
+
+float ZephyrAs5600Sensor::getSensorAngle()
+{
+	float angle;
+
+	if (readAngle(angle) < 0) {
 		return -1.0f;
 	}
 
-	ret = sensor_channel_get(dev_, SENSOR_CHAN_ROTATION, &value);
-	if (ret < 0) {
-		return -1.0f;
-	}
-
-	return sensor_value_to_float(&value) * _PI / 180.0f;
+	return angle;
 }
