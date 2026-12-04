@@ -74,15 +74,21 @@ To enable motor calibration and the control loop:
 CONFIG_SIMPLEFOC_APP_MOTOR_ENABLE=y
 ```
 
-Set the motor pole pairs and supply voltage in `prj.conf`:
+The application is configured for the 12N14P, 220KV 2804 motor:
 
 ```conf
+# 12N14P: 14 magnets / 2 = 7 pole pairs
 CONFIG_SIMPLEFOC_MOTOR_POLE_PAIRS=7
+# 12 V bench supply
 CONFIG_SIMPLEFOC_MOTOR_SUPPLY_MV=12000
 ```
 
-The default pole-pair value is a placeholder for the common 2804 gimbal motor;
-confirm it against the motor datasheet before running sensor alignment.
+`12N14P` means 14 permanent magnets, so SimpleFOC uses 7 pole pairs. The
+220KV rating is not a commutation parameter; it only predicts approximately
+2640 RPM at 12 V with no load. SimpleFOC uses the pole-pair count, supply
+voltage and measured phase resistance/inductance for control. If the motor is
+run from a different supply, update `CONFIG_SIMPLEFOC_MOTOR_SUPPLY_MV`
+accordingly.
 
 ## Current status
 
