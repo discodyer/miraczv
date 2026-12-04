@@ -10,12 +10,18 @@ Zephyr adapter in `modules/simplefoc` is maintained in this repository.
 
 | Signal | HPM5300EVK pin | Header | Devicetree |
 |---|---|---|---|
-| Phase A PWM | PA26 | J7[11] | `pwm0` channel 2 |
-| Phase B PWM | PA27 | J7[12] | `pwm0` channel 3 |
-| Phase C PWM | PA28 | J7[9] | `pwm0` channel 4 |
+| Phase A PWM (UH) | PA30 | J7[5] | `pwm0` channel 6 |
+| Phase B PWM (VH) | PA28 | J7[9] | `pwm0` channel 4 |
+| Phase C PWM (WH) | PA26 | J7[11] | `pwm0` channel 2 |
 | Driver enable | PA25 | P1[26] | `enable-gpios` |
+| AS5600 VCC | 3.3 V | P1[1] or P1[17] | — |
+| AS5600 GND | GND | P1[6] or P1[9] | — |
 | AS5600 SCL | PB02 | P1[28] | `i2c0` |
 | AS5600 SDA | PB03 | P1[27] | `i2c0` |
+
+J7 also exposes the low-side PWM signals on pins 7, 10 and 12. This
+application uses the U/V/W high-side signals because the SimpleFOC Mini
+contains its own three half-bridges.
 
 The motor power supply must be provided by the SimpleFOC Mini board, not by the
 EVK. Connect the EVK ground and the motor supply ground together.
@@ -80,8 +86,8 @@ confirm it against the motor datasheet before running sensor alignment.
 
 ## Current status
 
-The skeleton builds and boots on the HPM5300EVK. PWM0 initializes with PA26,
-PA27 and PA28 as the three phase outputs, with the driver enable held low. The
+The skeleton builds and boots on the HPM5300EVK. PWM0 initializes with PA30,
+PA28 and PA26 as the three phase outputs, with the driver enable held low. The
 AS5600 is instantiated on I2C0 at address `0x36`; if the sensor is not wired or
 powered, startup reports `AS5600 sample failed: -5` and then leaves the motor
 output disabled.
@@ -98,9 +104,9 @@ Expected bring-up log:
 
 ```text
 I: Bring-up test: PWM period 40000 ns
-I: PWM A: device=pwm@f0318000 channel=2 clock=160000000 Hz OK
-I: PWM B: device=pwm@f0318000 channel=3 clock=160000000 Hz OK
-I: PWM C: device=pwm@f0318000 channel=4 clock=160000000 Hz OK
+I: PWM A: device=pwm@f0318000 channel=6 clock=160000000 Hz OK
+I: PWM B: device=pwm@f0318000 channel=4 clock=160000000 Hz OK
+I: PWM C: device=pwm@f0318000 channel=2 clock=160000000 Hz OK
 I: Enable GPIO gpio@0 pin 25: LOW/HIGH/LOW writes OK
 I: micros() 2 ms sleep measured as 2033 us
 I: BRINGUP TEST PASSED
@@ -118,6 +124,6 @@ Before enabling `CONFIG_SIMPLEFOC_APP_MOTOR_ENABLE`, verify:
 
 - The SimpleFOC Mini power stage and the EVK share a common ground.
 - The motor supply is connected only to the power stage, not to an EVK header.
-- PA26, PA27 and PA28 reach the three phase inputs in the expected order.
+- PA30, PA28 and PA26 reach the three phase inputs in the expected order.
 - The AS5600 responds on I2C0 and the magnet is centered over the sensor.
 - `CONFIG_SIMPLEFOC_MOTOR_POLE_PAIRS` and the supply voltage match the motor.
