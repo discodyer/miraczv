@@ -40,4 +40,109 @@ config SIMPLEFOC_APP_BRINGUP_TEST
 	  the enable pin is briefly toggled. Do not connect motor power during
 	  this test.
 
+config SIMPLEFOC_APP_ALIGN_RAMP_MS
+	int "Pre-alignment voltage ramp time"
+	default 400
+	range 0 2000
+	depends on SIMPLEFOC
+	help
+	  Ramp the phase voltage up at the alignment angle before SimpleFOC
+	  starts its sensor-alignment sweep. The sweep begins with a
+	  full-voltage step to 3*PI/2, which makes the rotor snap to the new
+	  position and oscillate; the ramp lets it settle first. Set to 0 to
+	  disable the pre-alignment.
+
+config SIMPLEFOC_APP_ALIGN_VOLTAGE_MV
+	int "Sensor alignment voltage (mV)"
+	default 1000
+	range 100 12000
+	depends on SIMPLEFOC
+	help
+	  Voltage used during the alignment sweep, independently of the knob
+	  holding voltage. It must be sufficient to move the unloaded rotor.
+
+config SIMPLEFOC_APP_DETENT_KNOB
+	bool "Haptic detent knob mode"
+	default n
+	depends on SIMPLEFOC
+	depends on SIMPLEFOC_APP_MOTOR_ENABLE
+	depends on SIMPLEFOC_APP_SENSOR_ENABLE
+	help
+	  Hold the shaft at discrete positions and add damping so it behaves
+	  like a stepped rotary knob. The shaft can still be turned by hand
+	  between detents.
+
+config SIMPLEFOC_APP_DETENT_COUNT
+	int "Detents per revolution"
+	default 12
+	range 1 64
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Number of stable positions per mechanical revolution.
+
+config SIMPLEFOC_APP_KNOB_STIFFNESS_MV_RAD
+	int "Knob restoring voltage gain (mV/rad)"
+	default 2640
+	range 100 10000
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Scale the restoring voltage envelope. A squared-sine profile keeps
+	  the voltage and its slope continuous at the holding deadband and
+	  detent midpoint.
+
+config SIMPLEFOC_APP_KNOB_DAMPING_MV_S_RAD
+	int "Knob damping voltage gain (mV per rad/s)"
+	default 40
+	range 0 1000
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Damping voltage per radian per second, independent of restoring
+	  stiffness. Damping voltage is capped at 240 mV and disabled when
+	  filtered velocity disagrees with the current direction of motion.
+	  Set to zero to disable velocity damping for comparison.
+
+config SIMPLEFOC_APP_KNOB_FAST_FILTER
+	bool "Use AS5600 2x filtering for the knob"
+	default y
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Select the lower-latency AS5600 slow filter. Disabling this selects
+	  16x filtering instead. Only volatile CONF bits are changed.
+
+config SIMPLEFOC_APP_KNOB_POSITION_HYSTERESIS_COUNTS
+	int "Knob spring position hysteresis (encoder counts)"
+	default 1
+	range 0 4
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Spatial hysteresis half-width applied only to the spring position.
+	  One count is about 0.088 degrees. Set to zero to disable. Raw angle
+	  remains in use for detent selection and electrical commutation.
+
+config SIMPLEFOC_APP_KNOB_VELOCITY_FILTER_MS
+	int "Knob velocity filter time constant (ms)"
+	default 10
+	range 1 100
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Smooth the encoder velocity used for damping. Longer filters reduce
+	  quantization noise but delay the damping response.
+
+config SIMPLEFOC_APP_KNOB_DEADBAND_COUNTS
+	int "Knob holding deadband (encoder counts)"
+	default 2
+	range 0 16
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Suppress the position restoring command inside this distance from
+	  the detent center. The AS5600 has 4096 counts per revolution.
+
+config SIMPLEFOC_APP_DETENT_VOLTAGE_MV
+	int "Knob voltage limit (mV)"
+	default 2000
+	range 100 12000
+	depends on SIMPLEFOC_APP_DETENT_KNOB
+	help
+	  Maximum phase voltage applied by the detent controller.
+
 source "Kconfig.zephyr"

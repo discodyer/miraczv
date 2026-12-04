@@ -10,18 +10,19 @@ Zephyr adapter in `modules/simplefoc` is maintained in this repository.
 
 | Signal | HPM5300EVK pin | Header | Devicetree |
 |---|---|---|---|
-| Phase A PWM (UH) | PA30 | J7[5] | `pwm0` channel 6 |
+| Phase A PWM (UH) | PA30 | J7[7] | `pwm0` channel 6 |
 | Phase B PWM (VH) | PA28 | J7[9] | `pwm0` channel 4 |
 | Phase C PWM (WH) | PA26 | J7[11] | `pwm0` channel 2 |
 | Driver enable | PA25 | P1[26] | `enable-gpios` |
-| AS5600 VCC | 3.3 V | P1[1] or P1[17] | — |
+| AS5600 module VCC | 5 V for the tested regulated module | Module supply | — |
 | AS5600 GND | GND | P1[6] or P1[9] | — |
 | AS5600 SCL | PB02 | P1[28] | `i2c0` |
 | AS5600 SDA | PB03 | P1[27] | `i2c0` |
 
-J7 also exposes the low-side PWM signals on pins 7, 10 and 12. This
-application uses the U/V/W high-side signals because the SimpleFOC Mini
-contains its own three half-bridges.
+J7 also exposes the low-side PWM signals on pins 8, 10 and 12, and the QEI
+inputs on pins 1, 3 and 5. This application uses the U/V/W high-side signals
+on pins 7, 9 and 11 because the SimpleFOC Mini contains its own three
+half-bridges.
 
 The motor power supply must be provided by the SimpleFOC Mini board, not by the
 EVK. Connect the EVK ground and the motor supply ground together.
@@ -30,6 +31,13 @@ The default overlay assumes the SimpleFOC Mini v1.0/v1.1 style interface: three
 PWM inputs and one common enable input. Boards with separate phase-enable
 inputs or current-sense outputs need a board-specific overlay and driver
 extension.
+
+The connected power stage was identified by the user as an MS8313-based V1.0
+board. Its schematic and any additional phase-current sensing circuitry have
+not been verified. The application currently connects only PWM and enable
+signals to this board and uses voltage torque control without current feedback.
+Do not infer current-sensing capability from the driver-chip name or the
+V1.0 board label alone.
 
 ## Build
 
@@ -54,6 +62,7 @@ The matrix builds:
 | `bringup` | Sensorless PWM/GPIO/time self-test |
 | `motor-safety` | Motor enabled build; startup must abort when AS5600 is absent |
 | `ram` | `CONFIG_XIP=n` RAM build |
+| `knob` | 36 detents per revolution with one-count spring hysteresis |
 
 The current board runner downloads a RAM image but does not resume it. Use:
 
@@ -73,6 +82,85 @@ To enable motor calibration and the control loop:
 ```conf
 CONFIG_SIMPLEFOC_APP_MOTOR_ENABLE=y
 ```
+
+## Haptic knob
+
+```sh
+west build -p always -b hpm5300evk/hpm5361 -d build/simplefoc/knob \
+  miraczv/apps/simplefoc -- -DEXTRA_CONF_FILE=prj_knob.conf
+west flash -d build/simplefoc/knob
+```
+
+The retained profile provides 36 positions per revolution (10 degrees per
+step), matching the final small-center hysteresis trial. It uses voltage
+torque control with an external spring and damping calculation. The MS8313
+V1.0 power stage currently has no connected phase-current feedback, so these
+are voltage commands rather than measured torque.
+
+| Setting | Knob profile |
+| --- | --- |
+| Spring gain | 8106 mV/rad; approximately 0.846 V peak |
+| Damping gain | 80 mV/(rad/s), capped at 240 mV |
+| Holding deadband | 3 encoder counts, approximately 0.264 degrees per side |
+| Spring position hysteresis | 1 encoder count, approximately 0.088 degrees per side |
+| Velocity filter | 5 ms |
+| AS5600 slow filter | 2x; volatile CONF bits only, with readback validation |
+| Output / alignment limits | 2 V / 1 V |
+
+`CONFIG_SIMPLEFOC_APP_KNOB_POSITION_HYSTERESIS_COUNTS` controls the spatial
+hysteresis applied only to spring position. Set it to zero to disable it.
+Raw position still selects detents, constrains restoring direction, and
+provides electrical commutation. This avoids adding a time-domain angle
+filter, but does introduce a small spatial lag. The spring envelope is squared
+sine, with zero slope at the holding deadband and detent midpoint.
+
+Damping ignores filtered speed below 0.15 rad/s and is suppressed when its
+direction disagrees with instantaneous movement. Strength fades with filtered
+speed from 3 to 8 rad/s; normal release is limited to a full-scale change over
+10 ms. Raw or filtered speed at or above 8 rad/s immediately releases output.
+Strength recovers over 150 ms. Fast spinning intentionally has weaker detents.
+
+The AS5600 adapter reads STATUS and RAW_ANGLE in one I2C burst. Velocity uses
+samples at least 2 ms apart and returns to zero when position stops changing.
+The control loop samples position, calculates its command, and applies it with
+a fresh commutation sample. Remaining sleep targets a 1 ms period; measured
+interval and maximum work time are logged every 500 ms with deferred logging.
+The motor is disabled on a sensor read error or a control interval over 20 ms.
+
+`CONFIG_SIMPLEFOC_APP_KNOB_FAST_FILTER` selects the AS5600 2x filter for knob
+operation. Disabling it selects 16x instead. Filter configuration is checked
+before alignment. `CONFIG_SIMPLEFOC_APP_ALIGN_RAMP_MS` softens initial field
+application; alignment still deliberately moves the rotor in both directions.
+Startup aborts on sensor errors or a failed pole-pair check.
+
+The HPM PWM driver keeps its shared counter running during existing-channel
+duty updates. The knob configuration also enables
+`CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD` to latch updates at the period boundary;
+this reserves comparator 23 from raw capture and reference-output use.
+Physical waveform verification requires an oscilloscope or the PWM loopback
+fixture, which is different from the motor wiring.
+
+Run the retained host regression test from the workspace root:
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror \
+  miraczv/apps/simplefoc/tests/detent_profile.cpp -o /tmp/detent-profile-test
+/tmp/detent-profile-test
+```
+
+It checks restoring direction, symmetry, periodicity, midpoint continuity,
+encoder-count ripple, hysteresis tracking and peak preservation, damping,
+speed release, recovery, and voltage limits.
+
+Testing found smaller angular jumps with one-count hysteresis. Light hand
+force below the detent barrier still caused a slight vibration, while the
+released knob remained stable. This remains under investigation; neither
+current regulation nor elimination of loaded torque ripple has been verified.
+
+The tested AS5600 module includes a regulator and requires a 5 V module
+supply; at 3.3 V its weak-magnet indication and alignment were intermittent.
+This module requirement should not be applied to a bare AS5600 or a different
+module without checking its circuit.
 
 The application is configured for the 12N14P, 220KV 2804 motor:
 

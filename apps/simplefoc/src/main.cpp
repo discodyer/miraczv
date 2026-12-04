@@ -17,6 +17,7 @@
 #include "Arduino.h"
 #include "zephyr_as5600_sensor.h"
 #include "zephyr_bldc_driver3pwm.h"
+#include "detent_profile.h"
 
 LOG_MODULE_REGISTER(simplefoc_app, CONFIG_LOG_DEFAULT_LEVEL);
 
@@ -46,7 +47,24 @@ static void probe_sensor()
 	float degrees;
 	int32_t whole;
 	int32_t millionths;
+	uint8_t status;
+	uint8_t agc;
+	uint8_t magnitude_hi;
+	uint8_t magnitude_lo;
+	uint8_t config[2];
 	int ret;
+
+	if (i2c_burst_read_dt(&as5600_i2c, 0x07, config, sizeof(config)) == 0) {
+		LOG_INF("AS5600 startup CONF=0x%04x SF=%u", ((uint16_t)config[0] << 8) | config[1],
+			config[0] & 3U);
+	}
+	ret = i2c_reg_read_byte_dt(&as5600_i2c, 0x0B, &status);
+	if (ret == 0 && i2c_reg_read_byte_dt(&as5600_i2c, 0x1A, &agc) == 0 &&
+	    i2c_reg_read_byte_dt(&as5600_i2c, 0x1B, &magnitude_hi) == 0 &&
+	    i2c_reg_read_byte_dt(&as5600_i2c, 0x1C, &magnitude_lo) == 0) {
+		LOG_INF("AS5600 status=0x%02x agc=%u magnitude=%u", status, agc,
+			(((uint16_t)magnitude_hi & 0x0FU) << 8) | magnitude_lo);
+	}
 
 	ret = sensor.readAngle(angle);
 	if (ret < 0) {
@@ -147,6 +165,83 @@ static int run_bringup_test(void)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_SIMPLEFOC_APP_DETENT_KNOB)
+static void run_detent_knob(void)
+{
+	const float count = _2PI / 4096.0f;
+	const float step = _2PI / CONFIG_SIMPLEFOC_APP_DETENT_COUNT;
+	DetentProfile profile(
+		motor.shaft_angle, step, count * CONFIG_SIMPLEFOC_APP_KNOB_DEADBAND_COUNTS,
+		CONFIG_SIMPLEFOC_APP_KNOB_STIFFNESS_MV_RAD / 1000.0f,
+		CONFIG_SIMPLEFOC_APP_KNOB_DAMPING_MV_S_RAD / 1000.0f, motor.voltage_limit,
+		count * CONFIG_SIMPLEFOC_APP_KNOB_POSITION_HYSTERESIS_COUNTS);
+	LowPassFilter velocity_filter(CONFIG_SIMPLEFOC_APP_KNOB_VELOCITY_FILTER_MS / 1000.0f);
+	int64_t next_status = k_uptime_get() + 500;
+	uint32_t previous_us = (uint32_t)micros();
+	uint32_t interval_min_us = UINT32_MAX;
+	uint32_t interval_max_us = 0U;
+	uint32_t work_max_us = 0U;
+
+	motor.move(0.0f);
+	LOG_INF("Haptic knob: %d detents/rev, spring %d mV/rad, damping %d mV/(rad/s)",
+		CONFIG_SIMPLEFOC_APP_DETENT_COUNT, CONFIG_SIMPLEFOC_APP_KNOB_STIFFNESS_MV_RAD,
+		CONFIG_SIMPLEFOC_APP_KNOB_DAMPING_MV_S_RAD);
+
+	while (true) {
+		const uint32_t now_us = (uint32_t)micros();
+		const uint32_t elapsed_us = now_us - previous_us;
+
+		previous_us = now_us;
+		sensor.update();
+		if (sensor.read_errors() != 0U || elapsed_us > 20000U) {
+			motor.disable();
+			LOG_ERR("Knob stopped: sensor errors=%u loop interval=%u us",
+				sensor.read_errors(), elapsed_us);
+			return;
+		}
+
+		const float angle = motor.shaftAngle();
+		const float instant_velocity = (float)motor.sensor_direction * sensor.getVelocity();
+		const float velocity = velocity_filter(instant_velocity);
+		const float voltage =
+			profile.update(angle, velocity, instant_velocity, elapsed_us * 1e-6f);
+
+		motor.move(voltage);
+		/* Apply this iteration's command with a fresh commutation angle. */
+		motor.loopFOC();
+		if (sensor.read_errors() != 0U) {
+			motor.disable();
+			LOG_ERR("Knob stopped: sensor errors=%u", sensor.read_errors());
+			return;
+		}
+
+		interval_min_us = MIN(interval_min_us, elapsed_us);
+		interval_max_us = MAX(interval_max_us, elapsed_us);
+		work_max_us = MAX(work_max_us, (uint32_t)micros() - now_us);
+		if (k_uptime_get() >= next_status) {
+			LOG_INF("knob angle=%d target=%d mrad velocity=%d mrad/s Uq=%d mV",
+				(int32_t)(angle * 1000.0f), (int32_t)(profile.target * 1000.0f),
+				(int32_t)(velocity * 1000.0f), (int32_t)(voltage * 1000.0f));
+			LOG_INF("Knob loop interval=%u..%u us work max=%u us", interval_min_us,
+				interval_max_us, work_max_us);
+			interval_min_us = UINT32_MAX;
+			interval_max_us = 0U;
+			work_max_us = 0U;
+			next_status = k_uptime_get() + 500;
+		}
+
+		const uint32_t spent_us = (uint32_t)micros() - now_us;
+
+		if (spent_us < 1000U) {
+			k_usleep(1000U - spent_us);
+		} else {
+			k_yield();
+		}
+	}
+}
+
+#endif
+
 int main(void)
 {
 	int ret;
@@ -162,8 +257,7 @@ int main(void)
 	LOG_INF("AS5600 support disabled; sensorless bring-up mode");
 #endif
 
-	ret = pinctrl_apply_state(PINCTRL_DT_DEV_CONFIG_GET(MOTOR_NODE),
-				  PINCTRL_STATE_DEFAULT);
+	ret = pinctrl_apply_state(PINCTRL_DT_DEV_CONFIG_GET(MOTOR_NODE), PINCTRL_STATE_DEFAULT);
 	if (ret < 0) {
 		LOG_ERR("Motor pinctrl apply failed: %d", ret);
 		return ret;
@@ -171,7 +265,8 @@ int main(void)
 
 	driver.pwm_frequency = CONFIG_SIMPLEFOC_PWM_FREQUENCY;
 	driver.voltage_power_supply = CONFIG_SIMPLEFOC_MOTOR_SUPPLY_MV / 1000.0f;
-	driver.voltage_limit = 1.0f;
+	/* The driver needs modulation headroom; motor.voltage_limit limits Uq. */
+	driver.voltage_limit = driver.voltage_power_supply;
 
 	ret = driver.init();
 	if (ret < 0) {
@@ -211,28 +306,82 @@ int main(void)
 		return ret;
 	}
 
-	motor.voltage_sensor_align = 1.0f;
+#if IS_ENABLED(CONFIG_SIMPLEFOC_APP_DETENT_KNOB)
+	uint16_t sensor_config;
+
+	ret = sensor.configure_control_filter(IS_ENABLED(CONFIG_SIMPLEFOC_APP_KNOB_FAST_FILTER),
+					      sensor_config);
+	if (ret < 0) {
+		motor.disable();
+		LOG_ERR("AS5600 filter configuration failed: %d", ret);
+		return ret;
+	}
+	LOG_INF("AS5600 CONF=0x%04x SF=%u", sensor_config, (sensor_config >> 8) & 3U);
+	k_msleep(3);
+	motor.voltage_limit = CONFIG_SIMPLEFOC_APP_DETENT_VOLTAGE_MV / 1000.0f;
+	motor.voltage_sensor_align =
+		MIN(CONFIG_SIMPLEFOC_APP_ALIGN_VOLTAGE_MV / 1000.0f, motor.voltage_limit);
+	motor.velocity_limit = 20.0f;
+	motor.controller = MotionControlType::torque;
+	motor.torque_controller = TorqueControlType::voltage;
+	motor.LPF_velocity.Tf = CONFIG_SIMPLEFOC_APP_KNOB_VELOCITY_FILTER_MS / 1000.0f;
+#else
+	motor.voltage_limit = 1.0f;
+	motor.voltage_sensor_align =
+		MIN(CONFIG_SIMPLEFOC_APP_ALIGN_VOLTAGE_MV / 1000.0f, motor.voltage_limit);
 	motor.velocity_limit = 10.0f;
+#endif
 
 	ret = motor.init();
-	if (ret < 0) {
-		LOG_ERR("SimpleFOC motor init failed: %d", ret);
-		return ret;
+	if (ret <= 0) {
+		LOG_ERR("SimpleFOC motor init failed: status %d", (int)motor.motor_status);
+		return -EIO;
+	}
+
+	/*
+	 * SimpleFOC starts its alignment sweep with a full-voltage step to
+	 * 3*PI/2, so the rotor snaps to the new field position and oscillates
+	 * before the sweep begins. Ramp the voltage at that same angle first
+	 * so the rotor is already settled when the sweep starts.
+	 */
+	if (CONFIG_SIMPLEFOC_APP_ALIGN_RAMP_MS > 0) {
+		const int ramp_steps = 100;
+		const int ramp_step_ms = MAX(1, CONFIG_SIMPLEFOC_APP_ALIGN_RAMP_MS / ramp_steps);
+
+		for (int i = 0; i <= ramp_steps; i++) {
+			motor.setPhaseVoltage(motor.voltage_sensor_align * (float)i / ramp_steps,
+					      0.0f, _3PI_2);
+			k_msleep(ramp_step_ms);
+		}
+
+		k_msleep(200);
 	}
 
 	ret = motor.initFOC();
-	if (ret < 0) {
-		LOG_ERR("SimpleFOC sensor alignment failed: %d", ret);
-		return ret;
+	if (ret <= 0 || sensor.read_errors() != 0U || !motor.pp_check_result) {
+		motor.disable();
+		LOG_ERR("SimpleFOC alignment failed: status=%d sensor errors=%u pole pairs OK=%d",
+			(int)motor.motor_status, sensor.read_errors(), motor.pp_check_result);
+		return -EIO;
 	}
 
+#if IS_ENABLED(CONFIG_SIMPLEFOC_APP_DETENT_KNOB)
+	LOG_INF("SimpleFOC ready, dir %d zero %.2f rad", (int)motor.sensor_direction,
+		(double)motor.zero_electric_angle);
+	run_detent_knob();
+#else
 	LOG_INF("SimpleFOC ready");
-
 	while (true) {
 		motor.loopFOC();
+		if (sensor.read_errors() != 0U) {
+			motor.disable();
+			LOG_ERR("Motor stopped: sensor errors=%u", sensor.read_errors());
+			return -EIO;
+		}
 		motor.move(0.0f);
 		k_msleep(1);
 	}
+#endif
 #else
 	LOG_ERR("Motor control requires AS5600 support");
 	return -ENOTSUP;

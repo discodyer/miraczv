@@ -34,5 +34,6 @@ build default
 build bringup -DEXTRA_CONF_FILE="$APP_DIR/prj_bringup.conf"
 build motor-safety -DEXTRA_CONF_FILE="$APP_DIR/prj_motor_safety.conf"
 build ram -DEXTRA_CONF_FILE="$APP_DIR/prj_ram.conf"
+build knob -DEXTRA_CONF_FILE="$APP_DIR/prj_knob.conf"
 
 printf '\nAll build profiles completed in %s\n' "$BUILD_ROOT"

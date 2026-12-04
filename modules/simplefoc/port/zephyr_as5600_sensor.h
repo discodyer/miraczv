@@ -20,12 +20,19 @@ class ZephyrAs5600Sensor: public Sensor
 
 	int begin();
 	int readAngle(float &angle);
+	int configure_control_filter(bool fast, uint16_t &readback);
+	float getVelocity() override;
+	uint32_t read_errors() const
+	{
+		return read_errors_;
+	}
 
       protected:
 	float getSensorAngle() override;
 
       private:
 	const struct i2c_dt_spec i2c_;
+	uint32_t read_errors_ = 0;
 };
 
 #endif /* SIMPLEFOC_ZEPHYR_AS5600_SENSOR_H_ */
